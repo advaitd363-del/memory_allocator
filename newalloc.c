@@ -19,7 +19,7 @@ static size_t align(size_t n) {
 }
 static block_t * find(size_t need) {
     for (block_t * b = list; b != NULL; b = b -> next)
-        if (b -> size >= need) return b;
+        if (b -> size >= need && (b -> size & 1) == 0) return b;
     return NULL;
 }
 static void insert_first(block_t * b) {
@@ -54,6 +54,30 @@ static void split(block_t * b , size_t need) {
         b -> size = need;
         insert_first(r);
 }
+void merge_blocks(block_t * b) {
+        for (block_t * a = list; a != NULL;) {
+                block_t * tmp = a -> next;
+                if (a == (block_t *)((char *)b + b -> size) && (a -> size & 1) == 0) {
+                        b -> size = align(b -> size + a -> size);
+                        remove_block(a);
+                }
+                if (b == (block_t *)((char *)a + a -> size) && (b -> size & 1) == 0) {
+                        a -> size = align(a -> size + b -> size);
+                        b = a;
+                        remove_block(a);
+                }
+                a = tmp;
+        }
+        insert_first(b);
+}
+void my_free(void * p) {
+        if (p == NULL) return;
+        block_t * b = (block_t *)((char *)p - OVERHEAD);
+        if (b -> size & 1) {
+                b -> size ^= 1;
+                merge_blocks(b);
+        }
+}
 static void markused(block_t * b){b -> size |= 1;}
 static void * payload(block_t *b){return (char *)b + OVERHEAD;}
 
@@ -73,12 +97,16 @@ void * my_malloc (size_t n) {
 int main(void) {
         char * a = (char *)my_malloc(40);
         char * b = (char *)my_malloc(8);
-        if (!a || !b) return 1;
-
         snprintf(a, 40, "hello");
         printf("a says: %s\n", a);
         printf("a = %p\n", (void *)a);
         printf("b = %p\n", (void *)b);
         printf("distance = %td bytes\n", b - a);
+        void * c = my_malloc(40);
+        void * d = my_malloc(40);
+        my_free(c);
+        my_free(d);
+        void * e = my_malloc(100);
+        printf("%d\n", e == c);
         return 0;
 }
